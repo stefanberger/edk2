@@ -20,6 +20,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 #include <IndustryStandard/QemuTpm.h>
 
 #include <Protocol/Tcg2Protocol.h>
+#include <Protocol/VariableLock.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <Library/UefiBootManagerLib.h>
@@ -291,6 +292,7 @@ Tpm2CommandChangeEps (
   @param[in]      PlatformAuth        platform auth value. NULL means no platform auth change.
   @param[in]      CommandCode         Physical presence operation value.
   @param[in]      CommandParameter    Physical presence operation parameter.
+  @param[in, out] PpiFlags            Physical presence flags.
 
   @retval TCG_PP_OPERATION_RESPONSE_BIOS_FAILURE   Unknown physical presence operation.
   @retval TCG_PP_OPERATION_RESPONSE_BIOS_FAILURE   Error occurred during sending command to TPM or
@@ -300,9 +302,10 @@ Tpm2CommandChangeEps (
 STATIC
 UINT32
 Tcg2ExecutePhysicalPresence (
-  IN      TPM2B_AUTH  *PlatformAuth   OPTIONAL,
-  IN      UINT32      CommandCode,
-  IN      UINT32      CommandParameter
+  IN      TPM2B_AUTH                       *PlatformAuth   OPTIONAL,
+  IN      UINT32                           CommandCode,
+  IN      UINT32                           CommandParameter,
+  IN OUT  EFI_TCG2_PHYSICAL_PRESENCE_FLAGS *PpiFlags
   )
 {
   EFI_STATUS                       Status;
@@ -686,6 +689,7 @@ Tcg2UserConfirm (
   Check if there is a valid physical presence command request. Also updates parameter value
   to whether the requested physical presence command already confirmed by user
 
+   @param[in]  Flags                     The physical presence interface flags.
    @param[out] RequestConfirmed          If the physical presence operation command required user confirm from UI.
                                            True, it indicates the command doesn't require user confirm, or already confirmed
                                                  in last boot cycle by user.
@@ -698,7 +702,8 @@ Tcg2UserConfirm (
 STATIC
 BOOLEAN
 Tcg2HaveValidTpmRequest  (
-  OUT     BOOLEAN  *RequestConfirmed
+  IN      EFI_TCG2_PHYSICAL_PRESENCE_FLAGS Flags,
+  OUT     BOOLEAN                          *RequestConfirmed
   )
 {
   EFI_TCG2_PROTOCOL  *Tcg2Protocol;
@@ -753,14 +758,18 @@ Tcg2HaveValidTpmRequest  (
   its data structure to be valid value.
 
   @param[in]      PlatformAuth      platform auth value. NULL means no platform auth change.
+  @param[in, out] Flags             Pointer to the physical presence interface flags.
 **/
 STATIC
 VOID
 Tcg2ExecutePendingTpmRequest (
-  IN      TPM2B_AUTH  *PlatformAuth OPTIONAL
+  IN      TPM2B_AUTH                       *PlatformAuth,  OPTIONAL
+  IN OUT  EFI_TCG2_PHYSICAL_PRESENCE_FLAGS *Flags
   )
 {
-  BOOLEAN  RequestConfirmed;
+  EFI_STATUS                       Status;
+  BOOLEAN                          RequestConfirmed;
+  EFI_TCG2_PHYSICAL_PRESENCE_FLAGS NewFlags;
 
   if (mPpi->Request == TCG2_PHYSICAL_PRESENCE_NO_ACTION) {
     //
@@ -769,7 +778,7 @@ Tcg2ExecutePendingTpmRequest (
     return;
   }
 
-  if (!Tcg2HaveValidTpmRequest(&RequestConfirmed)) {
+  if (!Tcg2HaveValidTpmRequest(*Flags, &RequestConfirmed)) {
     //
     // Invalid operation request.
     //
@@ -796,12 +805,35 @@ Tcg2ExecutePendingTpmRequest (
   // Execute requested physical presence command
   //
   mPpi->Response = TCG_PP_OPERATION_RESPONSE_USER_ABORT;
+  NewFlags = *Flags;
   if (RequestConfirmed) {
     mPpi->Response = Tcg2ExecutePhysicalPresence (
                        PlatformAuth,
                        mPpi->Request,
-                       mPpi->RequestParameter
+                       mPpi->RequestParameter,
+                       &NewFlags
                        );
+  }
+
+  //
+  // Save the flags if it is updated.
+  //
+  if (CompareMem (Flags, &NewFlags, sizeof(EFI_TCG2_PHYSICAL_PRESENCE_FLAGS)) != 0) {
+    *Flags = NewFlags;
+    Status   = gRT->SetVariable (
+                      TCG2_PHYSICAL_PRESENCE_FLAGS_VARIABLE,
+                      &gEfiTcg2PhysicalPresenceGuid,
+                      EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
+                      sizeof (EFI_TCG2_PHYSICAL_PRESENCE_FLAGS),
+                      &NewFlags
+                      );
+    (void)Status;
+    //
+    // Update the flags for the commands following PPFlags changes
+    //
+    QemuTpmInitPPIFunc(NewFlags);
+
+    DEBUG ((DEBUG_INFO, "[TPM2PP] New PPFlags = %x\n", NewFlags.PPFlags));
   }
 
   //
@@ -864,7 +896,9 @@ Tcg2PhysicalPresenceLibProcessRequest (
   IN      TPM2B_AUTH  *PlatformAuth  OPTIONAL
   )
 {
-  EFI_STATUS  Status;
+  EFI_STATUS                       Status;
+  UINTN                            DataSize;
+  EFI_TCG2_PHYSICAL_PRESENCE_FLAGS PpiFlags;
 
   Status = QemuTpmInitPPI ();
   if (EFI_ERROR (Status)) {
@@ -881,8 +915,37 @@ Tcg2PhysicalPresenceLibProcessRequest (
     return;
   }
 
+  //
+  // Initialize physical presence flags.
+  //
+  DataSize = sizeof (EFI_TCG2_PHYSICAL_PRESENCE_FLAGS);
+  Status = gRT->GetVariable (
+                  TCG2_PHYSICAL_PRESENCE_FLAGS_VARIABLE,
+                  &gEfiTcg2PhysicalPresenceGuid,
+                  NULL,
+                  &DataSize,
+                  &PpiFlags
+                  );
+  if (EFI_ERROR (Status)) {
+    PpiFlags.PPFlags = PcdGet32(PcdTcg2PhysicalPresenceFlags);
+    Status   = gRT->SetVariable (
+                      TCG2_PHYSICAL_PRESENCE_FLAGS_VARIABLE,
+                      &gEfiTcg2PhysicalPresenceGuid,
+                      EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS | EFI_VARIABLE_RUNTIME_ACCESS,
+                      sizeof (EFI_TCG2_PHYSICAL_PRESENCE_FLAGS),
+                      &PpiFlags
+                      );
+    if (EFI_ERROR (Status)) {
+      DEBUG ((EFI_D_ERROR, "[TPM2] Set physical presence flag failed, Status = %r\n", Status));
+      return ;
+    }
+    DEBUG((DEBUG_INFO, "[TPM2] Initial physical presence flags value is 0x%x\n", PpiFlags.PPFlags));
+  }
+
+  QemuTpmInitPPIFunc(PpiFlags);
+
   DEBUG ((DEBUG_INFO, "[TPM2PP] PPRequest=%x (PPRequestParameter=%x)\n", mPpi->Request, mPpi->RequestParameter));
-  Tcg2ExecutePendingTpmRequest (PlatformAuth);
+  Tcg2ExecutePendingTpmRequest (PlatformAuth, &PpiFlags);
 }
 
 /**

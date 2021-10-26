@@ -67,6 +67,9 @@
 [Protocols]
   gEfiTcg2ProtocolGuid                 ## SOMETIMES_CONSUMES
 
+[Pcd]
+  gUefiOvmfPkgTokenSpaceGuid.PcdTcg2PhysicalPresenceFlags       ## SOMETIMES_CONSUMES
+
 [Guids]
   ## SOMETIMES_CONSUMES ## HII
   gEfiTcg2PhysicalPresenceGuid
