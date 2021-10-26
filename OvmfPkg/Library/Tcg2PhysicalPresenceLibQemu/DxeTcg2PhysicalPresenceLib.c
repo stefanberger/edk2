@@ -9,7 +9,7 @@
 
 Copyright (C) 2018, Red Hat, Inc.
 Copyright (c) 2018, IBM Corporation. All rights reserved.<BR>
-Copyright (c) 2013 - 2016, Intel Corporation. All rights reserved.<BR>
+Copyright (c) 2013 - 2020, Intel Corporation. All rights reserved.<BR>
 SPDX-License-Identifier: BSD-2-Clause-Patent
 
 **/
@@ -18,22 +18,21 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 
 #include <Guid/Tcg2PhysicalPresenceData.h>
 #include <IndustryStandard/QemuTpm.h>
-#include <Protocol/Tcg2Protocol.h>
 
+#include <Protocol/Tcg2Protocol.h>
 #include <Library/BaseMemoryLib.h>
+#include <Library/UefiRuntimeServicesTableLib.h>
+#include <Library/UefiBootManagerLib.h>
+#include <Library/UefiBootServicesTableLib.h>
+#include <Library/UefiLib.h>
 #include <Library/DebugLib.h>
 #include <Library/DxeServicesTableLib.h>
-#include <Library/HiiLib.h>
 #include <Library/HobLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PrintLib.h>
+#include <Library/HiiLib.h>
 #include <Library/QemuFwCfgLib.h>
 #include <Library/Tpm2CommandLib.h>
-#include <Library/UefiBootServicesTableLib.h>
-#include <Library/UefiLib.h>
-#include <Library/UefiRuntimeServicesTableLib.h>
-#include <Library/UefiBootManagerLib.h>
-
 #include <Library/Tcg2PhysicalPresenceLib.h>
 
 #define CONFIRM_BUFFER_SIZE  4096
@@ -725,6 +724,10 @@ Tcg2HaveValidTpmRequest  (
 /**
   Check and execute the requested physical presence command.
 
+  Caution: This function may receive untrusted input.
+  TcgPpData variable is external input, so this function will validate
+  its data structure to be valid value.
+
   @param[in]      PlatformAuth      platform auth value. NULL means no platform auth change.
 **/
 STATIC
@@ -742,7 +745,7 @@ Tcg2ExecutePendingTpmRequest (
     return;
   }
 
-  if (!Tcg2HaveValidTpmRequest (&RequestConfirmed)) {
+  if (!Tcg2HaveValidTpmRequest(&RequestConfirmed)) {
     //
     // Invalid operation request.
     //
@@ -819,17 +822,17 @@ Tcg2ExecutePendingTpmRequest (
 }
 
 /**
-   Check and execute the pending TPM request.
+  Check and execute the pending TPM request.
 
-   The TPM request may come from OS or BIOS. This API will display request information and wait
-   for user confirmation if TPM request exists. The TPM request will be sent to TPM device after
-   the TPM request is confirmed, and one or more reset may be required to make TPM request to
-   take effect.
+  The TPM request may come from OS or BIOS. This API will display request information and wait
+  for user confirmation if TPM request exists. The TPM request will be sent to TPM device after
+  the TPM request is confirmed, and one or more reset may be required to make TPM request to
+  take effect.
 
-   This API should be invoked after console in and console out are all ready as they are required
-   to display request information and get user input to confirm the request.
+  This API should be invoked after console in and console out are all ready as they are required
+  to display request information and get user input to confirm the request.
 
-   @param[in]  PlatformAuth                   platform auth value. NULL means no platform auth change.
+  @param[in]  PlatformAuth                   platform auth value. NULL means no platform auth change.
 **/
 VOID
 EFIAPI
