@@ -9,7 +9,7 @@
 
 Copyright (C) 2018, Red Hat, Inc.
 Copyright (c) 2018, IBM Corporation. All rights reserved.<BR>
-Copyright (c) 2013 - 2016, Intel Corporation. All rights reserved.<BR>
+Copyright (c) 2013 - 2020, Intel Corporation. All rights reserved.<BR>
 SPDX-License-Identifier: BSD-2-Clause-Patent
 
 **/
@@ -18,22 +18,21 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 
 #include <Guid/Tcg2PhysicalPresenceData.h>
 #include <IndustryStandard/QemuTpm.h>
-#include <Protocol/Tcg2Protocol.h>
 
+#include <Protocol/Tcg2Protocol.h>
 #include <Library/BaseMemoryLib.h>
+#include <Library/UefiRuntimeServicesTableLib.h>
+#include <Library/UefiBootManagerLib.h>
+#include <Library/UefiBootServicesTableLib.h>
+#include <Library/UefiLib.h>
 #include <Library/DebugLib.h>
 #include <Library/DxeServicesTableLib.h>
-#include <Library/HiiLib.h>
 #include <Library/HobLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PrintLib.h>
+#include <Library/HiiLib.h>
 #include <Library/QemuFwCfgLib.h>
 #include <Library/Tpm2CommandLib.h>
-#include <Library/UefiBootServicesTableLib.h>
-#include <Library/UefiLib.h>
-#include <Library/UefiRuntimeServicesTableLib.h>
-#include <Library/UefiBootManagerLib.h>
-
 #include <Library/Tcg2PhysicalPresenceLib.h>
 
 #define CONFIRM_BUFFER_SIZE         4096
@@ -181,7 +180,6 @@ Tcg2PhysicalPresenceGetStringById (
   return HiiGetString (mTcg2PpStringPackHandle, Id, NULL);
 }
 
-
 /**
   Send ClearControl and Clear command to TPM.
 
@@ -207,7 +205,7 @@ Tpm2CommandClear (
     AuthSession = NULL;
   } else {
     AuthSession = &LocalAuthSession;
-    ZeroMem (&LocalAuthSession, sizeof (LocalAuthSession));
+    ZeroMem (&LocalAuthSession, sizeof(LocalAuthSession));
     LocalAuthSession.sessionHandle = TPM_RS_PW;
     LocalAuthSession.hmac.size = PlatformAuth->size;
     CopyMem (LocalAuthSession.hmac.buffer, PlatformAuth->buffer, PlatformAuth->size);
@@ -224,10 +222,9 @@ Tpm2CommandClear (
   DEBUG ((DEBUG_INFO, "Tpm2Clear - %r\n", Status));
 
 Done:
-  ZeroMem (&LocalAuthSession.hmac, sizeof (LocalAuthSession.hmac));
+  ZeroMem (&LocalAuthSession.hmac, sizeof(LocalAuthSession.hmac));
   return Status;
 }
-
 
 /**
   Change EPS.
@@ -250,7 +247,7 @@ Tpm2CommandChangeEps (
     AuthSession = NULL;
   } else {
     AuthSession = &LocalAuthSession;
-    ZeroMem (&LocalAuthSession, sizeof (LocalAuthSession));
+    ZeroMem (&LocalAuthSession, sizeof(LocalAuthSession));
     LocalAuthSession.sessionHandle = TPM_RS_PW;
     LocalAuthSession.hmac.size = PlatformAuth->size;
     CopyMem (LocalAuthSession.hmac.buffer, PlatformAuth->buffer, PlatformAuth->size);
@@ -259,10 +256,9 @@ Tpm2CommandChangeEps (
   Status = Tpm2ChangeEPS (TPM_RH_PLATFORM, AuthSession);
   DEBUG ((DEBUG_INFO, "Tpm2ChangeEPS - %r\n", Status));
 
-  ZeroMem (&LocalAuthSession.hmac, sizeof(LocalAuthSession.hmac));
+  ZeroMem(&LocalAuthSession.hmac, sizeof(LocalAuthSession.hmac));
   return Status;
 }
-
 
 /**
   Execute physical presence operation requested by the OS.
@@ -393,7 +389,6 @@ Tcg2ReadUserKey (
   return FALSE;
 }
 
-
 /**
   Fill Buffer With BootHashAlg.
 
@@ -442,7 +437,6 @@ Tcg2FillBufferWithBootHashAlg (
     StrnCatS (Buffer, BufferSize / sizeof (CHAR16), L"SM3_256", (BufferSize / sizeof (CHAR16)) - StrLen (Buffer) - 1);
   }
 }
-
 
 /**
   Display the confirm text and get user confirmation.
@@ -651,7 +645,6 @@ Tcg2UserConfirm (
   return FALSE;
 }
 
-
 /**
   Check if there is a valid physical presence command request. Also updates parameter value
   to whether the requested physical presence command already confirmed by user
@@ -719,6 +712,10 @@ Tcg2HaveValidTpmRequest  (
 /**
   Check and execute the requested physical presence command.
 
+  Caution: This function may receive untrusted input.
+  TcgPpData variable is external input, so this function will validate
+  its data structure to be valid value.
+
   @param[in]      PlatformAuth      platform auth value. NULL means no platform auth change.
 **/
 STATIC
@@ -736,7 +733,7 @@ Tcg2ExecutePendingTpmRequest (
     return;
   }
 
-  if (!Tcg2HaveValidTpmRequest (&RequestConfirmed)) {
+  if (!Tcg2HaveValidTpmRequest(&RequestConfirmed)) {
     //
     // Invalid operation request.
     //
@@ -764,10 +761,10 @@ Tcg2ExecutePendingTpmRequest (
   mPpi->Response = TCG_PP_OPERATION_RESPONSE_USER_ABORT;
   if (RequestConfirmed) {
     mPpi->Response = Tcg2ExecutePhysicalPresence (
-                                                  PlatformAuth,
-                                                  mPpi->Request,
-                                                  mPpi->RequestParameter
-                                                  );
+                               PlatformAuth,
+                               mPpi->Request,
+                               mPpi->RequestParameter
+                               );
   }
 
   //
@@ -785,18 +782,18 @@ Tcg2ExecutePendingTpmRequest (
   // Reset system to make new TPM settings in effect
   //
   switch (mPpi->LastRequest) {
-  case TCG2_PHYSICAL_PRESENCE_CLEAR:
-  case TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR:
-  case TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR_2:
-  case TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR_3:
-  case TCG2_PHYSICAL_PRESENCE_SET_PCR_BANKS:
-  case TCG2_PHYSICAL_PRESENCE_CHANGE_EPS:
-  case TCG2_PHYSICAL_PRESENCE_LOG_ALL_DIGESTS:
-    break;
+    case TCG2_PHYSICAL_PRESENCE_CLEAR:
+    case TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR:
+    case TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR_2:
+    case TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR_3:
+    case TCG2_PHYSICAL_PRESENCE_SET_PCR_BANKS:
+    case TCG2_PHYSICAL_PRESENCE_CHANGE_EPS:
+    case TCG2_PHYSICAL_PRESENCE_LOG_ALL_DIGESTS:
+      break;
 
-  case TCG2_PHYSICAL_PRESENCE_ENABLE_BLOCK_SID:
-  case TCG2_PHYSICAL_PRESENCE_DISABLE_BLOCK_SID:
-    break;
+    case TCG2_PHYSICAL_PRESENCE_ENABLE_BLOCK_SID:
+    case TCG2_PHYSICAL_PRESENCE_DISABLE_BLOCK_SID:
+      break;
 
   default:
     if (mPpi->Request != TCG2_PHYSICAL_PRESENCE_NO_ACTION) {
@@ -810,19 +807,18 @@ Tcg2ExecutePendingTpmRequest (
   ASSERT (FALSE);
 }
 
-
 /**
-   Check and execute the pending TPM request.
+  Check and execute the pending TPM request.
 
-   The TPM request may come from OS or BIOS. This API will display request information and wait
-   for user confirmation if TPM request exists. The TPM request will be sent to TPM device after
-   the TPM request is confirmed, and one or more reset may be required to make TPM request to
-   take effect.
+  The TPM request may come from OS or BIOS. This API will display request information and wait
+  for user confirmation if TPM request exists. The TPM request will be sent to TPM device after
+  the TPM request is confirmed, and one or more reset may be required to make TPM request to
+  take effect.
 
-   This API should be invoked after console in and console out are all ready as they are required
-   to display request information and get user input to confirm the request.
+  This API should be invoked after console in and console out are all ready as they are required
+  to display request information and get user input to confirm the request.
 
-   @param[in]  PlatformAuth                   platform auth value. NULL means no platform auth change.
+  @param[in]  PlatformAuth                   platform auth value. NULL means no platform auth change.
 **/
 VOID
 EFIAPI
@@ -830,7 +826,7 @@ Tcg2PhysicalPresenceLibProcessRequest (
   IN      TPM2B_AUTH                     *PlatformAuth  OPTIONAL
   )
 {
-  EFI_STATUS Status;
+  EFI_STATUS                        Status;
 
   Status = QemuTpmInitPPI ();
   if (EFI_ERROR (Status)) {
@@ -868,7 +864,7 @@ Tcg2PhysicalPresenceLibReturnOperationResponseToOsFunction (
   OUT UINT32                *Response
   )
 {
-  EFI_STATUS Status;
+  EFI_STATUS                        Status;
 
   DEBUG ((DEBUG_INFO, "[TPM2PP] ReturnOperationResponseToOsFunction\n"));
 
@@ -885,7 +881,6 @@ Tcg2PhysicalPresenceLibReturnOperationResponseToOsFunction (
 
   return TCG_PP_RETURN_TPM_OPERATION_RESPONSE_SUCCESS;
 }
-
 
 /**
   The handler for TPM physical presence function:
@@ -907,7 +902,7 @@ Tcg2PhysicalPresenceLibSubmitRequestToPreOSFunction (
   IN UINT32                 RequestParameter
   )
 {
-  EFI_STATUS Status;
+  EFI_STATUS                        Status;
 
   DEBUG ((DEBUG_INFO, "[TPM2PP] SubmitRequestToPreOSFunction, Request = %x, %x\n", OperationRequest, RequestParameter));
 
