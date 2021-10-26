@@ -100,13 +100,15 @@ QemuTpmInitPPIFunc(
 {
   ZeroMem ((void *)mPpi->Func, sizeof(mPpi->Func));
 
-  mPpi->Func[TCG2_PHYSICAL_PRESENCE_CLEAR]           = TPM2_PPI_CLEAR_FLAGS(PpiFlags);
-  mPpi->Func[TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR]    = TPM2_PPI_CLEAR_FLAGS(PpiFlags);
-  mPpi->Func[TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR_2]  = TPM2_PPI_CLEAR_FLAGS(PpiFlags);
-  mPpi->Func[TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR_3]  = TPM2_PPI_CLEAR_FLAGS(PpiFlags);
-  mPpi->Func[TCG2_PHYSICAL_PRESENCE_SET_PCR_BANKS]   = TPM2_PPI_CHANGE_PCRS_FLAGS(PpiFlags);
-  mPpi->Func[TCG2_PHYSICAL_PRESENCE_CHANGE_EPS]      = TPM2_PPI_CHANGE_EPS_FLAGS(PpiFlags);
-  mPpi->Func[TCG2_PHYSICAL_PRESENCE_LOG_ALL_DIGESTS] = QEMU_TPM_PPI_FUNC_ALLOWED_USR_NOT_REQ;
+  mPpi->Func[TCG2_PHYSICAL_PRESENCE_CLEAR]                           = TPM2_PPI_CLEAR_FLAGS(PpiFlags);
+  mPpi->Func[TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR]                    = TPM2_PPI_CLEAR_FLAGS(PpiFlags);
+  mPpi->Func[TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR_2]                  = TPM2_PPI_CLEAR_FLAGS(PpiFlags);
+  mPpi->Func[TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR_3]                  = TPM2_PPI_CLEAR_FLAGS(PpiFlags);
+  mPpi->Func[TCG2_PHYSICAL_PRESENCE_SET_PP_REQUIRED_FOR_CLEAR_TRUE]  = QEMU_TPM_PPI_FUNC_ALLOWED_USR_NOT_REQ;
+  mPpi->Func[TCG2_PHYSICAL_PRESENCE_SET_PP_REQUIRED_FOR_CLEAR_FALSE] = QEMU_TPM_PPI_FUNC_ALLOWED_USR_REQ;
+  mPpi->Func[TCG2_PHYSICAL_PRESENCE_SET_PCR_BANKS]                   = TPM2_PPI_CHANGE_PCRS_FLAGS(PpiFlags);
+  mPpi->Func[TCG2_PHYSICAL_PRESENCE_CHANGE_EPS]                      = TPM2_PPI_CHANGE_EPS_FLAGS(PpiFlags);
+  mPpi->Func[TCG2_PHYSICAL_PRESENCE_LOG_ALL_DIGESTS]                 = QEMU_TPM_PPI_FUNC_ALLOWED_USR_NOT_REQ;
 }
 
 /**
@@ -324,6 +326,14 @@ Tcg2ExecutePhysicalPresence (
         return TCG_PP_OPERATION_RESPONSE_SUCCESS;
       }
 
+    case TCG2_PHYSICAL_PRESENCE_SET_PP_REQUIRED_FOR_CLEAR_TRUE:
+      PpiFlags->PPFlags |= TCG2_BIOS_TPM_MANAGEMENT_FLAG_PP_REQUIRED_FOR_CLEAR;
+      return TCG_PP_OPERATION_RESPONSE_SUCCESS;
+
+    case TCG2_PHYSICAL_PRESENCE_SET_PP_REQUIRED_FOR_CLEAR_FALSE:
+      PpiFlags->PPFlags &= ~TCG2_BIOS_TPM_MANAGEMENT_FLAG_PP_REQUIRED_FOR_CLEAR;
+      return TCG_PP_OPERATION_RESPONSE_SUCCESS;
+
     case TCG2_PHYSICAL_PRESENCE_SET_PCR_BANKS:
       Status = Tpm2GetCapabilitySupportedAndActivePcrs (&TpmHashAlgorithmBitmap, &ActivePcrBanks);
       ASSERT_EFI_ERROR (Status);
@@ -536,6 +546,26 @@ Tcg2UserConfirm (
 
       break;
 
+    case TCG2_PHYSICAL_PRESENCE_SET_PP_REQUIRED_FOR_CLEAR_FALSE:
+      CautionKey = TRUE;
+      NoPpiInfo  = TRUE;
+      TmpStr2 = Tcg2PhysicalPresenceGetStringById (STRING_TOKEN (TPM_CLEAR));
+
+      TmpStr1 = Tcg2PhysicalPresenceGetStringById (STRING_TOKEN (TPM_PPI_HEAD_STR));
+      UnicodeSPrint (ConfirmText, BufSize, TmpStr1, TmpStr2);
+      FreePool (TmpStr1);
+
+      TmpStr1 = Tcg2PhysicalPresenceGetStringById (STRING_TOKEN (TPM_NOTE_CLEAR));
+      StrnCatS (ConfirmText, BufSize / sizeof (CHAR16), TmpStr1, (BufSize / sizeof (CHAR16)) - StrLen (ConfirmText) - 1);
+      FreePool (TmpStr1);
+
+      TmpStr1 = Tcg2PhysicalPresenceGetStringById (STRING_TOKEN (TPM_WARNING_CLEAR));
+      StrnCatS (ConfirmText, BufSize / sizeof (CHAR16), TmpStr1, (BufSize / sizeof (CHAR16)) - StrLen (ConfirmText) - 1);
+      StrnCatS (ConfirmText, BufSize / sizeof (CHAR16), L" \n\n", (BufSize / sizeof (CHAR16)) - StrLen (ConfirmText) - 1);
+      FreePool (TmpStr1);
+
+      break;
+
     case TCG2_PHYSICAL_PRESENCE_SET_PCR_BANKS:
       Status = gBS->LocateProtocol (&gEfiTcg2ProtocolGuid, NULL, (VOID **)&Tcg2Protocol);
       ASSERT_EFI_ERROR (Status);
@@ -597,22 +627,6 @@ Tcg2UserConfirm (
       StrnCatS (ConfirmText, BufSize / sizeof (CHAR16), TmpStr1, (BufSize / sizeof (CHAR16)) - StrLen (ConfirmText) - 1);
       FreePool (TmpStr1);
 
-      break;
-
-    case TCG2_PHYSICAL_PRESENCE_ENABLE_BLOCK_SID:
-      TmpStr2 = Tcg2PhysicalPresenceGetStringById (STRING_TOKEN (TCG_STORAGE_ENABLE_BLOCK_SID));
-
-      TmpStr1 = Tcg2PhysicalPresenceGetStringById (STRING_TOKEN (TCG_STORAGE_HEAD_STR));
-      UnicodeSPrint (ConfirmText, BufSize, TmpStr1, TmpStr2);
-      FreePool (TmpStr1);
-      break;
-
-    case TCG2_PHYSICAL_PRESENCE_DISABLE_BLOCK_SID:
-      TmpStr2 = Tcg2PhysicalPresenceGetStringById (STRING_TOKEN (TCG_STORAGE_DISABLE_BLOCK_SID));
-
-      TmpStr1 = Tcg2PhysicalPresenceGetStringById (STRING_TOKEN (TCG_STORAGE_HEAD_STR));
-      UnicodeSPrint (ConfirmText, BufSize, TmpStr1, TmpStr2);
-      FreePool (TmpStr1);
       break;
 
     default:
@@ -708,6 +722,7 @@ Tcg2HaveValidTpmRequest  (
 {
   EFI_TCG2_PROTOCOL  *Tcg2Protocol;
   EFI_STATUS         Status;
+  BOOLEAN            IsRequestValid;
 
   *RequestConfirmed = FALSE;
 
@@ -723,7 +738,6 @@ Tcg2HaveValidTpmRequest  (
 
   switch (mPpi->Request) {
     case TCG2_PHYSICAL_PRESENCE_NO_ACTION:
-    case TCG2_PHYSICAL_PRESENCE_LOG_ALL_DIGESTS:
       *RequestConfirmed = TRUE;
       return TRUE;
 
@@ -731,17 +745,55 @@ Tcg2HaveValidTpmRequest  (
     case TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR:
     case TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR_2:
     case TCG2_PHYSICAL_PRESENCE_ENABLE_CLEAR_3:
+      if ((Flags.PPFlags & TCG2_BIOS_TPM_MANAGEMENT_FLAG_PP_REQUIRED_FOR_CLEAR) == 0) {
+        *RequestConfirmed = TRUE;
+      }
+      break;
+
+    case TCG2_PHYSICAL_PRESENCE_SET_PP_REQUIRED_FOR_CLEAR_TRUE:
+      *RequestConfirmed = TRUE;
+      break;
+
+    case TCG2_PHYSICAL_PRESENCE_SET_PP_REQUIRED_FOR_CLEAR_FALSE:
+      break;
+
     case TCG2_PHYSICAL_PRESENCE_SET_PCR_BANKS:
+      if ((Flags.PPFlags & TCG2_BIOS_TPM_MANAGEMENT_FLAG_PP_REQUIRED_FOR_CHANGE_PCRS) == 0) {
+        *RequestConfirmed = TRUE;
+      }
+      break;
+
     case TCG2_PHYSICAL_PRESENCE_CHANGE_EPS:
-    case TCG2_PHYSICAL_PRESENCE_ENABLE_BLOCK_SID:
-    case TCG2_PHYSICAL_PRESENCE_DISABLE_BLOCK_SID:
+      if ((Flags.PPFlags & TCG2_BIOS_TPM_MANAGEMENT_FLAG_PP_REQUIRED_FOR_CHANGE_EPS) == 0) {
+        *RequestConfirmed = TRUE;
+      }
+      break;
+
+    case TCG2_PHYSICAL_PRESENCE_LOG_ALL_DIGESTS:
+      *RequestConfirmed = TRUE;
       break;
 
     default:
-      //
-      // Wrong Physical Presence command
-      //
-      return FALSE;
+      if (mPpi->Request >= TCG2_PHYSICAL_PRESENCE_VENDOR_SPECIFIC_OPERATION) {
+        IsRequestValid = FALSE; // vendor-specifc commands are not supported
+        if (!IsRequestValid) {
+          return FALSE;
+        } else {
+          break;
+        }
+      } else {
+        //
+        // Wrong Physical Presence command
+        //
+        return FALSE;
+      }
+  }
+
+  if ((Flags.PPFlags & TCG2_LIB_PP_FLAG_RESET_TRACK) != 0) {
+    //
+    // It had been confirmed in last boot, it doesn't need confirm again.
+    //
+    *RequestConfirmed = TRUE;
   }
 
   //
@@ -839,9 +891,11 @@ Tcg2ExecutePendingTpmRequest (
   //
   // Clear request
   //
-  mPpi->LastRequest      = mPpi->Request;
-  mPpi->Request          = TCG2_PHYSICAL_PRESENCE_NO_ACTION;
-  mPpi->RequestParameter = 0;
+  if ((NewFlags.PPFlags & TCG2_LIB_PP_FLAG_RESET_TRACK) == 0) {
+    mPpi->LastRequest      = mPpi->Request;
+    mPpi->Request          = TCG2_PHYSICAL_PRESENCE_NO_ACTION;
+    mPpi->RequestParameter = 0;
+  }
 
   if (mPpi->Response == TCG_PP_OPERATION_RESPONSE_USER_ABORT) {
     return;
@@ -860,15 +914,10 @@ Tcg2ExecutePendingTpmRequest (
     case TCG2_PHYSICAL_PRESENCE_LOG_ALL_DIGESTS:
       break;
 
-    case TCG2_PHYSICAL_PRESENCE_ENABLE_BLOCK_SID:
-    case TCG2_PHYSICAL_PRESENCE_DISABLE_BLOCK_SID:
-      break;
-
     default:
       if (mPpi->Request != TCG2_PHYSICAL_PRESENCE_NO_ACTION) {
         break;
       }
-
       return;
   }
 
@@ -944,8 +993,13 @@ Tcg2PhysicalPresenceLibProcessRequest (
 
   QemuTpmInitPPIFunc(PpiFlags);
 
-  DEBUG ((DEBUG_INFO, "[TPM2PP] PPRequest=%x (PPRequestParameter=%x)\n", mPpi->Request, mPpi->RequestParameter));
+  DEBUG ((DEBUG_INFO, "[TPM2] PPRequest=%x (PPRequestParameter=%x)\n", mPpi->Request, mPpi->RequestParameter));
+  //
+  // Execute pending TPM request.
+  //
   Tcg2ExecutePendingTpmRequest (PlatformAuth, &PpiFlags);
+  DEBUG ((EFI_D_INFO, "[TPM2] Response = %x (LastRequest=%x, Flags=%x)\n", mPpi->Response, mPpi->LastRequest, PpiFlags.PPFlags));
+
 }
 
 /**
