@@ -333,6 +333,21 @@ SaveS3BootScript (
   VOID
   );
 
+
+/**
+  Start up the consoles. The TPM physical presence interface needs this.
+**/
+VOID
+TcgPPIStartupConsoles(
+  VOID
+  )
+{
+  // We need to connect all trusted consoles for TCG PP. Here we treat all
+  // consoles in OVMF to be trusted consoles.
+  PlatformInitializeConsole (
+    XenDetected() ? gXenPlatformConsole : gPlatformConsole);
+}
+
 //
 // BDS Platform Functions
 //
@@ -388,11 +403,6 @@ PlatformBootManagerBeforeConsole (
     SaveS3BootScript ();
   }
 
-  // We need to connect all trusted consoles for TCG PP. Here we treat all
-  // consoles in OVMF to be trusted consoles.
-  PlatformInitializeConsole (
-    XenDetected() ? gXenPlatformConsole : gPlatformConsole);
-
   //
   // Process TPM PPI request; this may require keyboard input
   //
@@ -413,6 +423,9 @@ PlatformBootManagerBeforeConsole (
   // installation.
   //
   EfiBootManagerDispatchDeferredImages ();
+
+  PlatformInitializeConsole (
+    XenDetected() ? gXenPlatformConsole : gPlatformConsole);
 
   FrontPageTimeout = GetFrontPageTimeoutFromQemu ();
   PcdStatus = PcdSet16S (PcdPlatformBootTimeOut, FrontPageTimeout);

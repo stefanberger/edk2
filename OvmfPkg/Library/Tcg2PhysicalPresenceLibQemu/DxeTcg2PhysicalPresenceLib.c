@@ -33,6 +33,7 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 #include <Library/UefiLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <Library/UefiBootManagerLib.h>
+//#include <Library/BdsPlatform.h>
 
 #include <Library/Tcg2PhysicalPresenceLib.h>
 
@@ -592,6 +593,8 @@ Tcg2UserConfirm (
     return FALSE;
   }
 
+  extern VOID TcgPPIStartupConsoles (VOID);
+  TcgPPIStartupConsoles ();
   // Console for user interaction
   // We need to connect all trusted consoles for TCG PP. Here we treat all consoles in OVMF to be trusted consoles.
   EfiBootManagerConnectAllDefaultConsoles ();

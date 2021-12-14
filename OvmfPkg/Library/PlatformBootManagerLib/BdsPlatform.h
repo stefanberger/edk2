@@ -187,4 +187,14 @@ TryRunningQemuKernel (
   VOID
   );
 
+
+/**
+  Start up the console for user interaction during TCG Physical Presence
+  Opcode processing.
+**/
+VOID
+TcgPPIStartupConsoles(
+  VOID
+  );
+
 #endif // _PLATFORM_SPECIFIC_BDS_PLATFORM_H_
