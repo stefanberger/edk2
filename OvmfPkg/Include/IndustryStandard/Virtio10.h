@@ -24,6 +24,8 @@
 //
 #define VIRTIO_SUBSYSTEM_FILESYSTEM  26
 
+#define VIRTIO_SUBSYSTEM_TPM_DEVICE  42
+
 //
 // Structures for parsing the VirtIo 1.0 specific PCI capabilities from the
 // config space
